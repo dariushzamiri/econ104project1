@@ -198,6 +198,48 @@ kable(vartab, format = "latex", booktabs = TRUE,
 **(c) Data Structure Justification**\
 Our hypothesis' focus on the response to changes in real gas prices requires tracking the variation in response/impact over time versus being expressed in single-period units. Further, the monthly nature of a time series data structure allows for immediate and long term effects to changing real gas prices to be studied. However, the structure cannot reveal individual responses from households or regions, only the shifting trends in aggregate responses.
 
+**5. Diagnostics and Corrected Inference**\
+We test the baseline OLS model for heteroskedasticity, functional form, and serial correlation. We also calculate a Variance Inflation Factor (VIF) for each regressor to check for multicollinearity.   
+
+```{r baseline-diagnostics}
+#Use the same model and complete observations as Part 4 
+model_data <- model.frame(baseline_ols)
+model <- lm(formula(baseline_ols), data = model_data)
+
+#Breusch-Pagan Test for Heteroskedasticity
+bp <- bptest(model)
+
+#RESET test for functional form
+reset <- resettest(model, power = 2:3, type = "fitted")
+
+#Breusch-Godfrey Test for Serial Correlation through 12 lags 
+#12 lags because our data is monthly so 12 lags check for residual serial correlation over a full year 
+bg <- bgtest(model, order = 12)
+
+#Put all 3 tests in one table 
+p_values <- c(bp$p.value, reset$p.value, bg$p.value)
+
+diagnostics <- data.frame(
+  Test = c("Breusch-Pagan", "RESET", "Breusch-Godfrey"), 
+  Null = c("Constant Error Variance", 
+           "Squared and cubed fitted values add no explanatory power", 
+           "No serial correlation through lag 12"), 
+  Statistic = round(c(bp$statistic, reset$statistic, bg$statistic), 2), 
+  P_value = format.pval(p_values, digits = 3, eps = 0.001), 
+  Decision = ifelse(p_values < 0.05, "Reject", "Fail to Reject")
+)
+
+kable(diagnostics, format = "latex", booktabs = TRUE, row.names = FALSE,
+      label = "diagnostics",
+      align = c("l", "p{2.0in}", "r", "r", "l"),
+      col.names = c("Test", "Null hypothesis", "Statistic", "p-value",
+                    "Decision at 5%"),
+      caption = "Diagnostic tests for the baseline OLS model.") %>%
+  kable_styling(latex_options = c("HOLD_position", "scale_down"))
+
+
+```
+
 # 3. Identification and Method
 
 The main reason our coefficient might not reflect a causal effect is omitted variables. For example, global economic booms/downturns can shift both oil prices and demand for driving. Meanwhile, increasingly more fuel efficient vehicles can make each mile driven cheaper. Both factors correlate with gas prices but are absent from our model, possibly biasing the coefficient. Furthermore, we expect serial correlation between monthly errors in our time series data in a manner more complex than an AR(1) pattern. Thus, we expect having to use HAC (Newey-West) standard errors alongside differencing if needed.
