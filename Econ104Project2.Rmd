@@ -46,24 +46,26 @@ raw_data <- read_csv("fred_data2.csv", show_col_types = FALSE)
 cpi_ref <- raw_data$CPIAUCSL[raw_data$observation_date == as.Date("2026-08-01")]
 
 gas <- raw_data %>%
-  filter(!is.na(TRFVOLUSM227SFWA)) %>%                            # Jan 1999 - Aug 2026
+  filter(!is.na(TRFVOLUSM227SFWA)) %>%                            # Jan 2000 - Aug 2026
   mutate(vmt_pc  = TRFVOLUSM227SFWA * 1e6 / (CNP16OV * 1e3),      # miles/person 16+/month. NOW SEASONALLY ADJUSTED
          rgas    = GASREGCOVM * cpi_ref / CPIAUCSL,               # real $/gal (Aug-2026 $)
          rdpi_pc = DSPIC96 * 1e9 / (CNP16OV * 1e3),               # 2017 $/person/yr
          unrate  = UNRATE,
          umcsent = UMCSENT,
+         vmt_total = TRFVOLUSM227SFWA,                            # total miles, millions
+         gas_nom = GASREGCOVM,                                    # nominal gas price, $/gal
          ln_vmt = log(vmt_pc),
          ln_rgas = log(rgas),
          ln_rdpi = log(rdpi_pc),
          covid = as.numeric(observation_date >= as.Date("2020-03-01") &       ##Indicator Variable for Covid from March 2020 to Dec 2020
                               observation_date <= as.Date("2020-12-01"))) %>%
-  select(observation_date, vmt_pc, rgas, unrate, rdpi_pc, umcsent, ln_vmt, ln_rgas, ln_rdpi, covid)
+  select(observation_date, vmt_pc, rgas, unrate, rdpi_pc, umcsent, ln_vmt, ln_rgas, ln_rdpi, covid, vmt_total, gas_nom)
 
 # January 2020 to August 2026 is 320 Consecutive Months; Ensure n aligns with this
 stopifnot(nrow(gas) == 320)
 
 # Monthly time series object (Oct 2025 stays NA; it is missing in the source)
-gas.ts <- ts(as.matrix(gas[, -1]), start = c(1999, 1), end = c(2026, 8), frequency = 12)
+gas.ts <- ts(as.matrix(gas[, -1]), start = c(2000, 1), end = c(2026, 8), frequency = 12)
 ```
 
 # Common Core
@@ -73,11 +75,10 @@ changes <- data.frame(
   Change = c("VMT now comes from the seasonally adjusted series TRFVOLUSM227SFWA instead of the unadjusted TRFVOLUSM227NFWA. 
              As a result, a new csv file for the data was compiled, resulting in a subsequent sample range change to January 2000 - August 2026",
              "Added an indicator variable (covid) as a pandemic indicator. Equal to 1 for March-December of 2020 and 0 otherwise.",
-             "The claim within our hypothesis is now strictly classified as an association versus a causality. However, reverse causality
+             "Our claim is now classified as an association versus a causality. However, reverse causality
              is now named as a limitation",
              "The coefficient on log real gas price is reported as an elasticity and compared with the -0.03 to -0.22 range from our sources"),
-  Why = c("[RESPONSE TO TA COMMENT]: Adjusted data removes the cycles within yearly driving patterns better than differencing could achieve.
-          This change also eliminates the need for monthly dummy variables",
+  Why = c("[RESPONSE TO TA COMMENT]: Adjusted data removes the cycles within yearly driving patterns better than differencing could achieve.",
           "[RESPONSE TO TA COMMENT]: A large one-off drop in 2020 would dominate the differenced data estimates, so the indicator absorbs it",
           "[RESPONSE TO TA COMMENT]: Ensures reader certainty on the limitations of our findings and classifies the 
           level of statistical accuracy our research provides. Gas prices also respond to U.S. driving demand.",
@@ -94,30 +95,76 @@ kable(changes, format = "latex", booktabs = TRUE,
 ```
 
 **2. Questions, hypothesis and track**\
-*Question and Hypothesis:* Does a rise in the real price of gasoline reduce how much Americans drive? We expect a *negative* coefficient on the real gas price, signifying higher prices are *associated* with fewer miles driven per person. Higher gas prices raise the cost of driving, incentivizing Americans to drive fewer miles or resort to alternative means of transporation as a cost-saving measure.
+*Question and Hypothesis:* Does a rise in the real price of gasoline reduce how much Americans drive? We expect a *negative* coefficient on the real gas price, signifying higher prices are *associated* with fewer miles driven per person. Higher gas prices raise the cost of driving, so Americans have the incentive to drive fewer miles or resort to alternative means of transporation.
 
-*Claim:* Our claim is associational not causal. Since gas prices also respond to U.S. driving demand, reverse causality exists. Furthermore, we cannot rule out the possibility of omitted variables entirely. Thus, the effect of the real price of gasoline cannot be definitively isolated into a causal effect, yet we can still identify associative changes.
+*Claim:* Our claim is one of association, not causality. Since gas prices also respond to U.S. driving demand, reverse causality exists. Furthermore, we cannot rule out the possibility of omitted variables. Thus, the effect of the real price of gasoline cannot be definitively isolated into a causal effect, yet we can still identify associative changes.
 
 *Track E (Time Series):* Our question/hypothesis reflect upon how American miles driven per person responds dynamically to changes in the real price of gasoline over time. We specifically track data from January 2000 to August 2026, a significant time interval that allows us to track changes over time. Since we are tracking only at the national level (one unit), our research does not classify as panel data.
 
 **3. Data***\
 $N=1$ (the entire United States), $T=320$ months (January 2000 to August 2026). 319 months are usable because CPI, unemployment, income and population are missing in the source for October 2025. Accessed: November 30, 2026.
 
-We deflated gas prices by CPI-U and divided miles by the population aged 16+. This age range reflects the age of driving Americans. We logged miles, gas price and income so the gas coefficient is an elasticity just as in previous research papers. [FINISH]
+*Cleaning and Transformations:* We divide miles by population aged 16+ and deflate gas prices by CP-U, removing population growth and inflation while focusing on the age range of driving Americans. We log miles, price and income so the gas coefficient is an elasticity just as in previous research. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs driving's one-off collapse, which occurred as real prices fell (Figure 1). Lastly, we leave October 2025 as missing instead of filling in the data, since doing so would feed false values into our regression.
 
+```{r fig-covid, fig.width = 7, fig.height = 5, fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in early 2020 even as real gas prices fell, a one-off shock that price does not explain, necessitating a pandemic indicator"}
+par(mfrow = c(2, 1), mar = c(4, 5, 2, 1))
 
-[Figures]
+plot.ts(gas.ts[, "ln_vmt"], 
+        xlab = "Year", 
+        ylab = "Log of miles per person",
+        main = "Log miles driven per person (seasonally adjusted)")
+abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
 
+plot.ts(gas.ts[, "ln_rgas"], 
+        xlab = "Year", 
+        ylab = "Log of $/Gal (August 2026 $)",
+        main = "Log real gas price")
+abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
 
+par(mfrow = c(1, 1))
+```
 
-**4. Baseline OLS***\
+**4. Baseline OLS**\*\
+We regress log monthly vehicle miles traveled per person on log real gasoline price, the unemployment rate, log real disposable income per person, consumer sentiment, and an indicator for March–December 2020.
 
+```{r baseline-ols}
+baseline_ols <- lm(
+  ln_vmt ~ ln_rgas + unrate + ln_rdpi + umcsent + covid,
+  data = gas,
+  na.action = na.exclude
+)
+term_labels <- c(
+  "(Intercept)" = "Intercept",
+  ln_rgas = "Log real gasoline price",
+  unrate = "Unemployment rate",
+  ln_rdpi = "Log real disposable income per person",
+  umcsent = "Consumer sentiment",
+  covid = "COVID indicator"
+)
+baseline_table <- broom::tidy(baseline_ols) %>%
+  transmute(
+    Variable = unname(term_labels[term]),
+    Estimate = sprintf("%.4f", estimate),
+    `OLS SE` = sprintf("%.4f", std.error),
+    `p-value` = format.pval(p.value, digits = 3, eps = 0.001)
+  )
+knitr::kable(
+  baseline_table,
+  format = "latex",
+  booktabs = TRUE,
+  label = "baseline",
+  align = c("l", "r", "r", "r"),
+  caption = sprintf(
+    "Baseline OLS estimates for log monthly vehicle miles per person (%d observations).",
+    nobs(baseline_ols)
+  )
+) %>%
+  kableExtra::kable_styling(latex_options = "HOLD_position")
+```
 
-
-
+Table \ref{tab:baseline} reports an estimated gasoline-price elasticity of $-0.0107$. Holding the other regressors constant, a 1% increase in real gasoline price is associated with approximately 0.011% fewer monthly vehicle miles traveled per person. The negative sign matches our hypothesis. Using conventional OLS standard errors, the coefficient is statistically insignificant at the 5% level ($p = 0.145$).
 
 [Remove Comments/Submission 1 Data as Deemed Fit/When Necessary]
-
 
 
 FOR TRACK E YOU CAN REUSE THE OLD CODE I DID ON SUBMISSION 1 FOR THE CORRELOGRAMS. JUST MAKE SURE ITS UPDATED/REFINED
