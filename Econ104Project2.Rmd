@@ -61,7 +61,7 @@ gas <- raw_data %>%
                               observation_date <= as.Date("2020-12-01"))) %>%
   select(observation_date, vmt_pc, rgas, unrate, rdpi_pc, umcsent, ln_vmt, ln_rgas, ln_rdpi, covid, vmt_total, gas_nom)
 
-# January 2020 to August 2026 is 320 Consecutive Months; Ensure n aligns with this
+# January 2000 to August 2026 is 320 Consecutive Months; Ensure n aligns with this
 stopifnot(nrow(gas) == 320)
 
 # Monthly time series object (Oct 2025 stays NA; it is missing in the source)
@@ -69,7 +69,9 @@ gas.ts <- ts(as.matrix(gas[, -1]), start = c(2000, 1), end = c(2026, 8), frequen
 ```
 
 # Common Core
+
 **1. Changes since Part 1.**\
+
 ```{r change-table}
 changes <- data.frame(
   Change = c("VMT now comes from the seasonally adjusted series TRFVOLUSM227SFWA instead of the unadjusted TRFVOLUSM227NFWA. 
@@ -101,8 +103,7 @@ kable(changes, format = "latex", booktabs = TRUE,
 
 *Track E (Time Series):* Our question/hypothesis reflect upon how American miles driven per person responds dynamically to changes in the real price of gasoline over time. We specifically track data from January 2000 to August 2026, a significant time interval that allows us to track changes over time. Since we are tracking only at the national level (one unit), our research does not classify as panel data.
 
-
-**3. Data***\
+**3. Data**\*\
 $N=1$ (the entire United States), $T=320$ months (January 2000 to August 2026). 319 months are usable because CPI, unemployment, income and population are missing in the source for October 2025. Accessed: November 30, 2026.
 
 *Cleaning and Transformations:* We divide miles by population aged 16+ and deflate gas prices by CPI-U, removing population growth and inflation while focusing on the age range of driving Americans. We log miles, price and income so the gas coefficient is an elasticity just as in previous research. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs driving's one-off collapse, which occurred as real prices fell (Figure 1). Lastly, we leave October 2025 as missing instead of filling in the data, since doing so would feed false values into our regression.
@@ -167,12 +168,10 @@ Table \ref{tab:baseline} reports an estimated gasoline-price elasticity of $-0.0
 
 [Remove Comments/Submission 1 Data as Deemed Fit/When Necessary]
 
-
 FOR TRACK E YOU CAN REUSE THE OLD CODE I DID ON SUBMISSION 1 FOR THE CORRELOGRAMS. JUST MAKE SURE ITS UPDATED/REFINED
 
-
-
 **(b) Variables.**
+
 ```{r variable_table}
 
 vartab <- data.frame(
@@ -200,9 +199,11 @@ kable(vartab, format = "latex", booktabs = TRUE,
 Our hypothesis' focus on the response to changes in real gas prices requires tracking the variation in response/impact over time versus being expressed in single-period units. Further, the monthly nature of a time series data structure allows for immediate and long term effects to changing real gas prices to be studied. However, the structure cannot reveal individual responses from households or regions, only the shifting trends in aggregate responses.
 
 # 3. Identification and Method
+
 The main reason our coefficient might not reflect a causal effect is omitted variables. For example, global economic booms/downturns can shift both oil prices and demand for driving. Meanwhile, increasingly more fuel efficient vehicles can make each mile driven cheaper. Both factors correlate with gas prices but are absent from our model, possibly biasing the coefficient. Furthermore, we expect serial correlation between monthly errors in our time series data in a manner more complex than an AR(1) pattern. Thus, we expect having to use HAC (Newey-West) standard errors alongside differencing if needed.
 
 # 4. Background
+
 **1. Hughes, Knittel, & Sperling (2008).** \url{https://doi.org/10.3386/w12530}\
 (i) Setting and data: Monthly U.S. aggregates of per capita gasoline consumption, real gasoline prices, and real disposable income compared across 1975--1980 and 2001--2006. (ii) Method: Log-log OLS with month fixed effects and Newey-West standard errors; 2SLS with oil supply disruptions as a robustness check. (iii) Findings:Short-run price elasticity of gasoline demand was negative: $-0.21$ to $-0.34$ in 1975--1980, but only $-0.034$ to $-0.077$ in 2001--2006. (iv) Relation: We study miles driven, not gasoline sold, through 2026.
 
