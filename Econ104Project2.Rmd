@@ -239,6 +239,48 @@ kable(diagnostics, format = "latex", booktabs = TRUE, row.names = FALSE,
 
 
 ```
+Table \ref{tab:diagnostics} shows that the Breusch-Pagan test rejects constant error variance and the Breusch-Godfrey test rejects no serial correlation. The RESET test also rejects its null, which indicates that the baseline model may miss a nonlinear relationship or omit relevant variables.
+
+```{r vif-and-hac}
+# For each VIF, regress one predictor on the other four.
+# VIF = 1 / (1 - R-squared).
+regressors <- c("ln_rgas", "unrate", "ln_rdpi", "umcsent", "covid")
+vif_values <- numeric(length(regressors))
+
+for (i in seq_along(regressors)) {
+  other_variables <- regressors[-i]
+  vif_model <- lm(reformulate(other_variables, response = regressors[i]),
+                  data = model_data)
+  vif_values[i] <- 1 / (1 - summary(vif_model)$r.squared)
+}
+
+# Compare conventional OLS and Newey-West HAC standard errors
+ols <- coeftest(model)
+hac <- coeftest(model, vcov. = NeweyWest(model, lag = 12,
+                                         prewhite = FALSE, adjust = TRUE))
+
+comparison <- data.frame(
+  Variable = unname(term_labels[regressors]),
+  VIF = round(vif_values, 2),
+  Estimate = sprintf("%.4f", ols[regressors, 1]),
+  OLS_SE = sprintf("%.4f", ols[regressors, 2]),
+  HAC_SE = sprintf("%.4f", hac[regressors, 2]),
+  OLS_p = format.pval(ols[regressors, 4], digits = 3, eps = 0.001),
+  HAC_p = format.pval(hac[regressors, 4], digits = 3, eps = 0.001)
+)
+
+kable(comparison, format = "latex", booktabs = TRUE, row.names = FALSE,
+      label = "hac",
+      col.names = c("Variable", "VIF", "Estimate", "OLS SE", "HAC SE",
+                    "OLS p-value", "HAC p-value"),
+      caption = "VIFs and conventional versus HAC inference for the baseline regressors.") %>%
+  kable_styling(latex_options = c("HOLD_position", "scale_down"))
+```
+Table \ref{tab:hac} reports VIFs from `r round(min(vif_values), 2)` to `r round(max(vif_values), 2)`. All are below our screening threshold of 5, so none of the regressors shows high multicollinearity.
+
+**Decision.** We will use Newey-West HAC standard errors with 12 lags because the baseline errors show both heteroskedasticity and serial correlation (Table \ref{tab:diagnostics}). The gas-price p-value rises from `r round(ols["ln_rgas", 4], 3)` to `r round(hac["ln_rgas", 4], 3)`. The estimated elasticity remains negative and statistically insignificant. None of the regressors changes significance at the 5% level (Table \ref{tab:hac}). Using HAC addresses uncertainty around the estimates. Limitations that remain are possible misspecification and reverse causality. 
+
+Note: Because October 2025 is missing, the lag calculations treat September and November 2025 as adjacent observations.
 
 # 3. Identification and Method
 
