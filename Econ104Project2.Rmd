@@ -101,6 +101,7 @@ kable(changes, format = "latex", booktabs = TRUE,
 
 *Track E (Time Series):* Our question/hypothesis reflect upon how American miles driven per person responds dynamically to changes in the real price of gasoline over time. We specifically track data from January 2000 to August 2026, a significant time interval that allows us to track changes over time. Since we are tracking only at the national level (one unit), our research does not classify as panel data.
 
+
 **3. Data***\
 $N=1$ (the entire United States), $T=320$ months (January 2000 to August 2026). 319 months are usable because CPI, unemployment, income and population are missing in the source for October 2025. Accessed: November 30, 2026.
 
@@ -124,7 +125,7 @@ abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
 par(mfrow = c(1, 1))
 ```
 
-**4. Baseline OLS**\*\
+**4. Baseline OLS**\
 We regress log monthly vehicle miles traveled per person on log real gasoline price, the unemployment rate, log real disposable income per person, consumer sentiment, and an indicator for March–December 2020.
 
 ```{r baseline-ols}
