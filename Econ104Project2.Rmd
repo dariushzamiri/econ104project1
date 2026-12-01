@@ -46,7 +46,7 @@ raw_data <- read_csv("fred_data2.csv", show_col_types = FALSE)
 cpi_ref <- raw_data$CPIAUCSL[raw_data$observation_date == as.Date("2026-08-01")]
 
 gas <- raw_data %>%
-  filter(!is.na(TRFVOLUSM227SFWA)) %>%                            # Jan 1999 - Aug 2026
+  filter(!is.na(TRFVOLUSM227SFWA)) %>%                            # Jan 2000 - Aug 2026
   mutate(vmt_pc  = TRFVOLUSM227SFWA * 1e6 / (CNP16OV * 1e3),      # miles/person 16+/month. NOW SEASONALLY ADJUSTED
          rgas    = GASREGCOVM * cpi_ref / CPIAUCSL,               # real $/gal (Aug-2026 $)
          rdpi_pc = DSPIC96 * 1e9 / (CNP16OV * 1e3),               # 2017 $/person/yr
@@ -63,11 +63,13 @@ gas <- raw_data %>%
 stopifnot(nrow(gas) == 320)
 
 # Monthly time series object (Oct 2025 stays NA; it is missing in the source)
-gas.ts <- ts(as.matrix(gas[, -1]), start = c(1999, 1), end = c(2026, 8), frequency = 12)
+gas.ts <- ts(as.matrix(gas[, -1]), start = c(2000, 1), end = c(2026, 8), frequency = 12)
 ```
 
 # Common Core
+
 **1. Changes since Part 1.**\
+
 ```{r change-table}
 changes <- data.frame(
   Change = c("VMT now comes from the seasonally adjusted series TRFVOLUSM227SFWA instead of the unadjusted TRFVOLUSM227NFWA. 
@@ -100,31 +102,62 @@ kable(changes, format = "latex", booktabs = TRUE,
 
 *Track E (Time Series):* Our question/hypothesis reflect upon how American miles driven per person responds dynamically to changes in the real price of gasoline over time. We specifically track data from January 2000 to August 2026, a significant time interval that allows us to track changes over time. Since we are tracking only at the national level (one unit), our research does not classify as panel data.
 
-**3. Data***\
+**3. Data**\*\
 $N=1$ (the entire United States), $T=320$ months (January 2000 to August 2026). 319 months are usable because CPI, unemployment, income and population are missing in the source for October 2025. Accessed: November 30, 2026.
 
 We deflated gas prices by CPI-U and divided miles by the population aged 16+. This age range reflects the age of driving Americans. We logged miles, gas price and income so the gas coefficient is an elasticity just as in previous research papers. [FINISH]
 
-
 [Figures]
 
+**4. Baseline OLS**\*\
+We regress log monthly vehicle miles traveled per person on log real gasoline price, the unemployment rate, log real disposable income per person, consumer sentiment, and an indicator for March–December 2020.
 
+```{r baseline-ols}
+baseline_ols <- lm(
+  ln_vmt ~ ln_rgas + unrate + ln_rdpi + umcsent + covid,
+  data = gas,
+  na.action = na.exclude
+)
 
-**4. Baseline OLS***\
+term_labels <- c(
+  "(Intercept)" = "Intercept",
+  ln_rgas = "Log real gasoline price",
+  unrate = "Unemployment rate",
+  ln_rdpi = "Log real disposable income per person",
+  umcsent = "Consumer sentiment",
+  covid = "COVID indicator"
+)
 
+baseline_table <- broom::tidy(baseline_ols) %>%
+  transmute(
+    Variable = unname(term_labels[term]),
+    Estimate = sprintf("%.4f", estimate),
+    `OLS SE` = sprintf("%.4f", std.error),
+    `p-value` = format.pval(p.value, digits = 3, eps = 0.001)
+  )
 
+knitr::kable(
+  baseline_table,
+  format = "latex",
+  booktabs = TRUE,
+  label = "baseline",
+  align = c("l", "r", "r", "r"),
+  caption = sprintf(
+    "Baseline OLS estimates for log monthly vehicle miles per person (%d observations).",
+    nobs(baseline_ols)
+  )
+) %>%
+  kableExtra::kable_styling(latex_options = "HOLD_position")
+```
 
-
+Table \ref{tab:baseline} reports an estimated gasoline-price elasticity of $-0.0107$. Holding the other regressors constant, a 1% increase in real gasoline price is associated with approximately 0.011% fewer monthly vehicle miles traveled per person. The negative sign matches our hypothesis. Using conventional OLS standard errors, the coefficient is statistically insignificant at the 5% level ($p = 0.145$).
 
 [Remove Comments/Submission 1 Data as Deemed Fit/When Necessary]
 
-
-
 FOR TRACK E YOU CAN REUSE THE OLD CODE I DID ON SUBMISSION 1 FOR THE CORRELOGRAMS. JUST MAKE SURE ITS UPDATED/REFINED
 
-
-
 **(b) Variables.**
+
 ```{r variable_table}
 
 vartab <- data.frame(
@@ -152,9 +185,11 @@ kable(vartab, format = "latex", booktabs = TRUE,
 Our hypothesis' focus on the response to changes in real gas prices requires tracking the variation in response/impact over time versus being expressed in single-period units. Further, the monthly nature of a time series data structure allows for immediate and long term effects to changing real gas prices to be studied. However, the structure cannot reveal individual responses from households or regions, only the shifting trends in aggregate responses.
 
 # 3. Identification and Method
+
 The main reason our coefficient might not reflect a causal effect is omitted variables. For example, global economic booms/downturns can shift both oil prices and demand for driving. Meanwhile, increasingly more fuel efficient vehicles can make each mile driven cheaper. Both factors correlate with gas prices but are absent from our model, possibly biasing the coefficient. Furthermore, we expect serial correlation between monthly errors in our time series data in a manner more complex than an AR(1) pattern. Thus, we expect having to use HAC (Newey-West) standard errors alongside differencing if needed.
 
 # 4. Background
+
 **1. Hughes, Knittel, & Sperling (2008).** \url{https://doi.org/10.3386/w12530}\
 (i) Setting and data: Monthly U.S. aggregates of per capita gasoline consumption, real gasoline prices, and real disposable income compared across 1975--1980 and 2001--2006. (ii) Method: Log-log OLS with month fixed effects and Newey-West standard errors; 2SLS with oil supply disruptions as a robustness check. (iii) Findings:Short-run price elasticity of gasoline demand was negative: $-0.21$ to $-0.34$ in 1975--1980, but only $-0.034$ to $-0.077$ in 2001--2006. (iv) Relation: We study miles driven, not gasoline sold, through 2026.
 
