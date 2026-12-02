@@ -246,7 +246,207 @@ Table \ref{tab:hac} reports VIFs from `r round(min(vif_values), 2)` to `r round(
 
 Note: Because October 2025 is missing, the lag calculations treat September and November 2025 as adjacent observations.
 
+# 6. Track E: Time Series Analysis
 
+```{r track-e-calc}
+## ---- Track E calculations (no output) ----
+# Everything is in monthly changes: d(x) = x_t - x_{t-1}.
+# Training sample: Feb 2001 - Dec 2023 (Feb 2001 is the first month with 12 lags of a change available).
+# Holdout (E5): final 10% of the 320 months = 32 months, Jan 2024 - Aug 2026.
+tr_start <- c(2001, 2)
+tr_end   <- c(2023, 12)
+ho_start <- c(2024, 1)
+
+# Differenced series used in E1
+d_vars   <- c("ln_vmt", "ln_rgas", "unrate", "ln_rdpi", "umcsent")
+d_titles <- c("Change in log miles per person 16+",
+              "Change in log real gas price",
+              "Change in unemployment rate (pp)",
+              "Change in log real income per person",
+              "Change in consumer sentiment (index pts)")
+d.ts <- diff(gas.ts[, d_vars])
+
+# ADF p-values (levels vs. changes), on Jan 2000 - Sep 2025 so the Oct 2025 gap is excluded
+pre_gap <- window(gas.ts[, d_vars], end = c(2025, 9))
+adf_p <- t(sapply(d_vars, function(v)
+  c(level  = suppressWarnings(adf.test(pre_gap[, v])$p.value),
+    change = suppressWarnings(adf.test(diff(pre_gap[, v]))$p.value))))
+
+## ---- E2: ARDL lag grid ----
+# Every model in a panel uses the same sample, so criteria are comparable.
+# Panel A: full training sample (Feb 2001 - Dec 2023). Panel B: pre-pandemic part (Feb 2001 - Dec 2019).
+# Lags are SELECTED on Panel B so the 2020 collapse and recovery do not dictate the lag structure.
+controls <- "d(unrate) + d(ln_rdpi) + d(umcsent) + d(covid)"
+ardl_formula <- function(p, q, ctrl = controls) {
+  ar <- if (p > 0) paste0("L(d(ln_vmt), 1:", p, ") + ") else ""
+  as.formula(paste0("d(ln_vmt) ~ ", ar, "L(d(ln_rgas), 0:", q, ") + ", ctrl))
+}
+p_grid <- c(0, 1, 2, 3, 4, 6, 8, 10, 12)
+q_grid <- c(0, 1, 2, 3, 6, 12)
+sel_end  <- c(2019, 12)
+ctrl_pre <- "d(unrate) + d(ln_rdpi) + d(umcsent)"   # covid change is zero before 2020
+lag_grid <- expand.grid(p = p_grid, q = q_grid)
+lag_grid$BIC_full <- NA; lag_grid$BIC_pre <- NA; lag_grid$AIC_pre <- NA
+for (k in seq_len(nrow(lag_grid))) {
+  m_full <- dynlm(ardl_formula(lag_grid$p[k], lag_grid$q[k]), data = gas.ts,
+                  start = tr_start, end = tr_end)
+  m_pre  <- dynlm(ardl_formula(lag_grid$p[k], lag_grid$q[k], ctrl = ctrl_pre), data = gas.ts,
+                  start = tr_start, end = sel_end)
+  lag_grid$BIC_full[k] <- BIC(m_full)
+  lag_grid$BIC_pre[k]  <- BIC(m_pre)
+  lag_grid$AIC_pre[k]  <- AIC(m_pre)
+  n_full <- nobs(m_full); n_pre <- nobs(m_pre)
+}
+best      <- lag_grid[which.min(lag_grid$BIC_pre), ]    # selected model
+best_p    <- best$p
+best_q    <- best$q
+full_best <- lag_grid[which.min(lag_grid$BIC_full), ]   # what full-sample BIC would pick
+aic_best  <- lag_grid[which.min(lag_grid$AIC_pre), ]
+
+## ---- Chosen model on the training sample ----
+ardl <- dynlm(ardl_formula(best_p, best_q), data = gas.ts, start = tr_start, end = tr_end)
+
+## ---- E3: Breusch-Godfrey on the chosen model, then HAC standard errors ----
+bg_ardl  <- bgtest(ardl, order = 12)
+V_hac    <- NeweyWest(ardl, lag = 12, prewhite = FALSE, adjust = TRUE)
+ardl_hac <- coeftest(ardl, vcov. = V_hac)
+
+## ---- E4: impact and long-run multipliers (delta-method HAC standard errors) ----
+multipliers <- function(model, V) {
+  b <- coef(model)
+  g_idx <- grep("ln_rgas", names(b))   # current and lagged gas-price changes
+  y_idx <- grep("ln_vmt", names(b))    # lagged driving changes (AR terms)
+  s_g <- sum(b[g_idx]); s_y <- sum(b[y_idx])
+  lr  <- s_g / (1 - s_y)
+  grad <- rep(0, length(b))
+  grad[g_idx] <- 1 / (1 - s_y)
+  grad[y_idx] <- s_g / (1 - s_y)^2
+  c(impact = unname(b[g_idx[1]]), impact_se = sqrt(V[g_idx[1], g_idx[1]]),
+    lr = lr, lr_se = sqrt(drop(t(grad) %*% V %*% grad)))
+}
+mult   <- multipliers(ardl, V_hac)
+mult_p <- 2 * pnorm(-abs(mult[c("impact", "lr")] / mult[c("impact_se", "lr_se")]))
+
+## ---- E5: one-step-ahead forecasts for the holdout vs. a naive benchmark ----
+# Fit the same formula over the full sample only to build its data rows (changes and lags);
+# the coefficients used to forecast come from the training fit above.
+full_fit <- dynlm(ardl_formula(best_p, best_q), data = gas.ts, start = tr_start)
+X_full <- model.matrix(full_fit)
+y_full <- model.response(model.frame(full_fit))
+t_full <- as.numeric(time(residuals(full_fit)))
+in_ho  <- t_full >= ho_start[1] + (ho_start[2] - 1) / 12 - 1e-6
+dy_hat <- drop(X_full[in_ho, ] %*% coef(ardl))
+dy_act <- y_full[in_ho]
+# Model forecast of ln_vmt = ln_vmt(t-1) + predicted change -> its error is the error in the change.
+# Naive forecast of ln_vmt = ln_vmt(t-1)                   -> its error is the actual change.
+rmse_model <- sqrt(mean((dy_act - dy_hat)^2)) * 100   # percent
+rmse_naive <- sqrt(mean(dy_act^2)) * 100              # percent
+n_ho_total <- 32
+n_ho_used  <- sum(in_ho)
+
+## ---- Section 7 robustness: pre-pandemic sample (structural break excluded) ----
+ardl_pre   <- dynlm(ardl_formula(best_p, best_q, ctrl = "d(unrate) + d(ln_rdpi) + d(umcsent)"),
+                    data = gas.ts, start = tr_start, end = c(2019, 12))
+V_pre      <- NeweyWest(ardl_pre, lag = 12, prewhite = FALSE, adjust = TRUE)
+pre_hac    <- coeftest(ardl_pre, vcov. = V_pre)
+bg_pre     <- bgtest(ardl_pre, order = 12)
+mult_pre   <- multipliers(ardl_pre, V_pre)
+mult_pre_p <- 2 * pnorm(-abs(mult_pre[c("impact", "lr")] / mult_pre[c("impact_se", "lr_se")]))
+
+# ADF p-values from tseries are truncated at 0.01 (true p is smaller), so print "<0.01"
+fmt_adf <- function(p) ifelse(p <= 0.0101, "<0.01", sprintf("%.2f", p))
+
+# Helper for inline numbers
+f4 <- function(x) sprintf("%.4f", x)
+f3 <- function(x) sprintf("%.3f", x)
+```
+
+**Series and correlograms.** Figure \ref{fig:e1-figure} plots the monthly change in each series next to its correlogram. In levels, an augmented Dickey-Fuller test cannot reject a unit root for the real gas price or any control (p = `r sprintf("%.2f", min(adf_p[-1, "level"]))`–`r sprintf("%.2f", max(adf_p[-1, "level"]))`; Figure \ref{fig:e1-figure}), but rejects for log miles (p `r ifelse(adf_p["ln_vmt", "level"] <= 0.0101, "< 0.01", paste("=", f3(adf_p["ln_vmt", "level"])))`). After differencing, every series fluctuates around zero and its correlogram dies out within a few lags. The correlogram of the change in log miles shows no spike at lags 12 or 24, so seasonal adjustment removed the yearly cycle. Its large negative autocorrelation at lag 2 motivates lags of the outcome in E2.
+
+**Decision.** We first-difference every series. The gas price and controls behave like unit-root processes, and the levels regression showed spurious-regression symptoms (Table \ref{tab:diagnostics}). Differencing miles too keeps the equation balanced and makes each gas-price coefficient a short-run elasticity comparable with our sources. Differencing turns the March–December 2020 indicator into a +1 (March 2020) and $-1$ (January 2021) pulse, so the model includes its change.
+
+```{r e1-figure, fig.width = 7.5, fig.height = 10, fig.align = "center", fig.pos = "H", fig.cap = "After first-differencing, every series fluctuates around zero and its correlogram dies out within a few lags, and the change in log miles shows no seasonal spike at lag 12 or 24 (ADF p-values for levels and changes in each correlogram title)."}
+par(mfrow = c(5, 2), mar = c(3.5, 4, 2.2, 1), mgp = c(2, 0.6, 0), cex.main = 0.85)
+for (i in seq_along(d_vars)) {
+  plot(d.ts[, d_vars[i]], xlab = "Year", ylab = "Monthly change", main = d_titles[i])
+  abline(h = 0, col = "grey50")
+  acf(as.numeric(d.ts[, d_vars[i]]), na.action = na.pass, lag.max = 24,
+      xlab = "Lag (months)", ylab = "ACF", main = "")
+  title(main = sprintf("Correlogram (ADF p: level %s, change %s)",
+                     fmt_adf(adf_p[i, "level"]), fmt_adf(adf_p[i, "change"])), line = 0.8)
+}
+```
+
+**Lag selection.** We estimate autoregressive distributed lag (ARDL) models of the change in log miles on its own lags $1,\dots,p$, the current and lagged change in log real gas price $0,\dots,q$, and the changes in the controls and the pandemic indicator. Table \ref{tab:lagselect} reports BIC for `r length(p_grid) * length(q_grid)` combinations, each panel on one common sample. On the full training sample (Panel A), BIC keeps falling until $p = `r full_best$p`$: the long lags trace the 2020 collapse and recovery rather than normal driving behavior. On the pre-pandemic sample (Panel B), BIC selects $p = `r best_p`$, $q = `r best_q`$`r if (aic_best$p == best_p && aic_best$q == best_q) ", and AIC agrees" else ""`. Lagged gas-price changes never lower BIC, so the price response appears within the month.
+
+**Decision.** We use $p = `r best_p`$, $q = `r best_q`$, selected on 2001–2019, and estimate it on the full training sample. Selecting on the pandemic years would let one extraordinary episode set the model's structure, which is the risk our TA flagged. The short lag structure also keeps more months available for the E5 forecast test.
+
+
+```{r e2-table}
+fmt_mat <- function(v) {
+  m <- matrix(v, nrow = length(p_grid))
+  out <- matrix(sprintf("%.1f", m), nrow = nrow(m))
+  out[which.min(m)] <- paste0("\\textbf{", out[which.min(m)], "}")
+  out
+}
+lag_tab <- rbind(fmt_mat(lag_grid$BIC_full), fmt_mat(lag_grid$BIC_pre))
+lag_tab <- cbind(rep(paste0("$p = ", p_grid, "$"), 2), lag_tab)
+colnames(lag_tab) <- c("Lags of $\\Delta$ log miles", paste0("$q = ", q_grid, "$"))
+
+kable(lag_tab, format = "latex", booktabs = TRUE, escape = FALSE, row.names = FALSE,
+      label = "lagselect", align = c("l", rep("r", length(q_grid))),
+      caption = "BIC of ARDL models by lags of the outcome ($p$) and of the gas-price change ($q$). Each panel uses one common sample; lowest value in bold. Lags are selected in Panel B.") %>%
+  add_header_above(c(" " = 1, "Lags of $\\\\Delta$ log real gas price" = length(q_grid)), escape = FALSE) %>%
+  pack_rows(sprintf("A. Full training sample, Feb 2001--Dec 2023 (n = %d)", n_full), 1, length(p_grid)) %>%
+  pack_rows(sprintf("B. Pre-pandemic sample, Feb 2001--Dec 2019 (n = %d): selection", n_pre), length(p_grid) + 1, 2 * length(p_grid)) %>%
+  kable_styling(latex_options = c("HOLD_position", "scale_down"), font_size = 9)
+```
+
+**Serial correlation.** The Breusch-Godfrey test (null: no serial correlation through lag 12) rejects for the chosen model (LM = `r sprintf("%.1f", bg_ardl$statistic)`, p = `r f3(bg_ardl$p.value)`; Table \ref{tab:ardl}).
+
+**Decision.** We keep the BIC-selected lags and use Newey-West HAC standard errors with 12 lags, as in Section 5. On the pre-pandemic sample, BIC rejects longer lag structures (Table \ref{tab:lagselect}). The remaining correlation comes from the pandemic: on the pre-2020 sample the same test does not reject (p = `r f3(bg_pre$p.value)`; Table \ref{tab:ardl}). HAC corrects inference without fitting extra lags to one episode.
+
+```{r e3-e5-table}
+stars <- function(p) ifelse(p < 0.01, "***", ifelse(p < 0.05, "**", ifelse(p < 0.1, "*", "")))
+cell  <- function(ct, i) if (is.na(i)) "" else sprintf("%.4f%s (%.4f)", ct[i, 1], stars(ct[i, 4]), ct[i, 2])
+row_of <- function(ct, pattern, k = 1) { i <- grep(pattern, rownames(ct)); if (length(i) < k) NA else i[k] }
+
+rows <- c(paste0("$\\Delta$ log real gas price, $t", ifelse(0:best_q == 0, "", paste0("-", 0:best_q)), "$"),
+          if (best_p > 0) paste0("$\\Delta$ log miles per person, $t-", 1:best_p, "$"),
+          "$\\Delta$ unemployment rate", "$\\Delta$ log real income per person",
+          "$\\Delta$ consumer sentiment", "$\\Delta$ COVID indicator", "Constant")
+patterns <- list()
+for (j in 0:best_q) patterns[[length(patterns) + 1]] <- c("ln_rgas", j + 1)
+if (best_p > 0) for (j in 1:best_p) patterns[[length(patterns) + 1]] <- c("ln_vmt", j)
+patterns <- c(patterns, list(c("unrate", 1), c("ln_rdpi", 1), c("umcsent", 1), c("covid", 1), c("Intercept", 1)))
+
+coef_main <- sapply(patterns, function(pt) cell(ardl_hac, row_of(ardl_hac, pt[1], as.numeric(pt[2]))))
+coef_pre  <- sapply(patterns, function(pt) cell(pre_hac,  row_of(pre_hac,  pt[1], as.numeric(pt[2]))))
+
+mcell <- function(m, p, which) sprintf("%.4f%s (%.4f)", m[which], stars(p[which]), m[paste0(which, "_se")])
+extra <- rbind(
+  c("Observations", nobs(ardl), nobs(ardl_pre)),
+  c("Breusch-Godfrey LM, 12 lags (p-value)", sprintf("%.1f (%.3f)", bg_ardl$statistic, bg_ardl$p.value),
+    sprintf("%.1f (%.3f)", bg_pre$statistic, bg_pre$p.value)),
+  c("\\textbf{Impact multiplier}", mcell(mult, mult_p, "impact"), mcell(mult_pre, mult_pre_p, "impact")),
+  c("\\textbf{Long-run multiplier}", mcell(mult, mult_p, "lr"), mcell(mult_pre, mult_pre_p, "lr")),
+  c(sprintf("Holdout RMSE, model (\\%%, %d of %d months)", n_ho_used, n_ho_total), sprintf("%.3f", rmse_model), ""),
+  c("Holdout RMSE, naive: last month's value (\\%)", sprintf("%.3f", rmse_naive), "")
+)
+ardl_tab <- rbind(cbind(rows, coef_main, coef_pre), extra)
+colnames(ardl_tab) <- c("", "Main: Feb 2001--Dec 2023", "Robustness: Feb 2001--Dec 2019")
+
+kable(ardl_tab, format = "latex", booktabs = TRUE, escape = FALSE, row.names = FALSE,
+      label = "ardl", align = c("l", "r", "r"),
+      caption = sprintf("ARDL(%d,%d) estimates for the monthly change in log miles per person 16+. Newey-West HAC standard errors (12 lags) in parentheses; * p<0.1, ** p<0.05, *** p<0.01. Multipliers are elasticities. RMSE is the one-step-ahead forecast error of log miles for Jan 2024--Aug 2026, in percent.", best_p, best_q)) %>%
+  pack_rows("Coefficients", 1, length(rows)) %>%
+  pack_rows("Diagnostics, multipliers and forecast", length(rows) + 1, nrow(ardl_tab)) %>%
+  kable_styling(latex_options = c("HOLD_position", "scale_down"))
+```
+
+**Multipliers.** With no lagged gas-price terms, the impact multiplier is the coefficient on the current change, `r f4(mult["impact"])` (HAC SE `r f4(mult["impact_se"])`; Table \ref{tab:ardl}): a 10% rise in the real gas price is associated with `r sprintf("%.2f", abs(mult["impact"]) * 10)`% fewer miles per person in the same month. The long-run multiplier, $\beta_0/(1-\phi_1-\phi_2)$, is `r f4(mult["lr"])` (HAC SE `r f4(mult["lr_se"])`). It is smaller than the impact because the negative coefficients on lagged driving reverse part of each month's change. Neither multiplier is significantly different from zero (p = `r f3(mult_p["impact"])` and `r f3(mult_p["lr"])`). The change in unemployment (`r f4(coef(ardl)[grep("unrate", names(coef(ardl)))])` per percentage point) absorbs most of the April 2020 collapse, which the pandemic pulse captures only partly.
+
+**Forecast evaluation.** We hold out the final `r n_ho_total` months (10% of the sample, January 2024–August 2026) and forecast each month's log miles one step ahead as last month's value plus the model's predicted change, using coefficients estimated on the training sample. The naive benchmark is last month's value. Forecasts use each month's actual gas price and controls, so they are conditional forecasts. Four months (October 2025–January 2026) cannot be forecast because the October 2025 population, CPI and unemployment values are missing, which removes that month's change, the next month's change and the lags they feed. Both RMSEs therefore use the remaining `r n_ho_used` months. The model's RMSE is `r sprintf("%.2f", rmse_model)`% against `r sprintf("%.2f", rmse_naive)`% for the naive forecast (Table \ref{tab:ardl}), so the model `r ifelse(rmse_model < rmse_naive, "beats", "does not beat")` the naive benchmark. Month-to-month changes in the holdout are small, and the model's predicted reversals add more error than they remove.
 
 [Remove Comments/Submission 1 Data as Deemed Fit/When Necessary]
 
