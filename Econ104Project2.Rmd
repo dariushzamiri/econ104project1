@@ -71,22 +71,23 @@ gas.ts <- ts(as.matrix(gas[, -1]), start = c(2000, 1), end = c(2026, 8), frequen
 # 1. Changes since Part 1
 ```{r change-table}
 changes <- data.frame(
-  Change = c("VMT now comes from the seasonally adjusted series TRFVOLUSM227SFWA instead of the unadjusted TRFVOLUSM227NFWA. 
-             A new csv file was compiled with a subsequent sample range change to January 2000 - August 2026",
-             "Added an indicator variable (covid) as a pandemic indicator. Equal to 1 for March-December of 2020 and 0 otherwise.",
+  Change = c("VMT now comes from the seasonally adjusted series TRFVOLUSM227SFWA instead of the unadjusted TRFVOLUSM227NFWA; subsequent 
+             sample range change to January 2000 - August 2026",
+             "Added a pandemic indicator variable (covid). Equal to 1 for March-December of 2020 and 0 otherwise.",
              "Our claim is now classified as an association versus a causality. However, reverse causality
              is now named as a limitation",
              "The coefficient on log real gas price is reported as an elasticity and compared with the -0.03 to -0.22 range from our sources"),
   Why = c("[RESPONSE TO TA COMMENT]: Adjusted data removes the cycles within yearly driving patterns better than differencing could achieve.",
-          "[RESPONSE TO TA COMMENT]: A large one-off drop in 2020 would dominate the differenced data estimates, so the indicator absorbs it",
-          "[RESPONSE TO TA COMMENT]: Ensures reader certainty on the limitations of our findings and classifies the 
-          level of statistical accuracy our research provides. Gas prices also respond to U.S. driving demand.",
+          "[RESPONSE TO TA COMMENT]: A large one-off drop in 2020 would dominate the differenced data estimate; the indicator absorbs it.",
+          "[RESPONSE TO TA COMMENT]: Gas prices also respond to U.S. driving demand, so isolating a causal price effect 
+          would require a level of statistical certainty we cannot provide.",
           "[RESPONSE TO TA COMMENT]: Refers to pre-existing research from a credible source as means of supplementing the 
-          significance of our findings in the context of the greater research space")
+          significance of our findings in the context of the greater research space.")
 )
 
-kable(changes, format = "latex", booktabs = TRUE,
-      align = c("p{2.6in}", "p{2.9in}"),
+kable(changes, format = "latex", booktabs = TRUE, linesep = "\\addlinespace",
+      align = c(">{\\raggedright\\arraybackslash}p{2.6in}", 
+                ">{\\raggedright\\arraybackslash}p{2.5in}"),
       col.names = c("What Changed", "Why?"),
       caption = "Changes since Part 1") %>%
   kable_styling(latex_options = "HOLD_position")
@@ -103,8 +104,8 @@ kable(changes, format = "latex", booktabs = TRUE,
 # 3. Data
 $N=1$ (the entire United States), $T=320$ months (January 2000 to August 2026). 319 months are usable because CPI, unemployment, income and population are missing in the source for October 2025. Accessed: November 30, 2026.
 
-*Cleaning and Transformations:* We divide miles by population aged 16+ and deflate gas prices by CPI-U, removing population growth and inflation while focusing on the age range of driving Americans. We log miles, price and income so the gas coefficient is an elasticity just as in previous research. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs driving's one-off collapse, which occurred as real prices fell (Figure 1). Lastly, we leave October 2025 as missing instead of filling in the data, since doing so would feed false values into our regression.
-```{r fig-covid1, fig.width = 7, fig.height = 5, fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in early 2020 even as real gas prices fell, a one-off shock that price does not explain, necessitating a pandemic indicator"}
+*Cleaning and Transformations:* We divide miles by population aged 16+ and deflate gas prices by CPI-U, removing population growth and inflation while focusing on the age range of driving Americans. We log miles, price and income so the gas coefficient is an elasticity just as in previous research. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs driving's one-off collapse, which occurred as real prices fell (Figures 1 & 2). Lastly, we leave October 2025 as missing instead of filling in the data, since doing so would feed false values into our regression.
+```{r fig-covid1, fig.width = 6.5, fig.height = 3, fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in spring 2020, a one-off shock that necessitates a pandemic indicator"}
 
 plot.ts(gas.ts[, "ln_rgas"], 
         xlab = "Year", 
@@ -112,7 +113,7 @@ plot.ts(gas.ts[, "ln_rgas"],
         main = "Figure 1: Log real gas price")
 abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
 ```
-```{r fig-covid2, fig.width = 7, fig.height = 5, fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in early 2020 even as real gas prices fell, a one-off shock that price does not explain, necessitating a pandemic indicator"}
+```{r fig-covid2, fig.width = 6.5, fig.height = 3, fig.align = "center", fig.pos = "H", fig.cap = "Real gas prices fell as driving collapsed in spring 2020, so price alone cannot explain the drop"}
 
 plot.ts(gas.ts[, "ln_vmt"], 
         xlab = "Year", 
