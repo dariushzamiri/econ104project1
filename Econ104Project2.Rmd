@@ -107,21 +107,22 @@ kable(changes, format = "latex", booktabs = TRUE, linesep = "\\addlinespace",
 $N=1$ (the entire United States), $T=320$ months (January 2000 to August 2026). 319 months are usable because CPI, unemployment, income and population are missing in the source for October 2025. Accessed: November 30, 2026.
 
 *Cleaning and Transformations:* We divide miles by population aged 16+ (driving age) and deflate gas prices by CPI-U, removing population growth and inflation. We log miles, price and income so the gas coefficient is an elasticity. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs driving's one-off collapse, which occurred as real prices fell (Figure 1). We leave October 2025 as missing instead of filling in the data, since doing so would feed false values into our regression.
-```{r fig-covid1, fig.width = 6.5, fig.height = 3, fig.align = "center", fig.pos = "H", fig.cap = "Real gas prices fell as driving collapsed in spring 2020, so price alone cannot explain the drop"}
-
-plot.ts(gas.ts[, "ln_rgas"], 
-        xlab = "Year", 
-        ylab = "Log of $/Gal (August 2026 $)",
-        main = "Figure 1: Log real gas price")
-abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
-```
-```{r fig-covid2, fig.width = 6.5, fig.height = 3, fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in spring 2020, a one-off shock that necessitates a pandemic indicator"}
+```{r fig-covid, fig.width = 6.5, fig.height = 3.4, out.width = "100%", fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in early 2020 even as real gas prices fell, a one-off shock that price does not explain, necessitating a pandemic indicator"}
+par(mfrow = c(2, 1), mar = c(3, 4, 2, 1), mgp = c(2, 1, 0), cex.main = 1, cex.lab = 0.85, cex.axis = 0.8)
 
 plot.ts(gas.ts[, "ln_vmt"], 
         xlab = "Year", 
         ylab = "Log of miles per person",
-        main = "Figure 2: Log miles driven per person (seasonally adjusted)")
+        main = "Log miles driven per person (seasonally adjusted)")
 abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
+
+plot.ts(gas.ts[, "ln_rgas"], 
+        xlab = "Year", 
+        ylab = "Log of $/Gal (August 2026 $)",
+        main = "Log real gas price")
+abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
+
+par(mfrow = c(1, 1))
 ```
 
 # 4. Baseline OLS
@@ -475,12 +476,15 @@ We recommend a follow-up study that compares data on the state level, which may 
 ```{r AI-declaration-table}
 ai_declaration <- data.frame(
   Tool = c("Claude",
+           "Claude",
            "Claude"),
   Used_for = c("Table 1; assisted in formatting the table visually to remove text overlap and create proper page alignment. Also was 
                asked to help make text more concise to fit better and be more clear.",
+               "Figure 1; assisted in making the visualization not be cut out when knit and more visually appealing.",
                "Track E, Figure 3; assisted in making the visualizations fit all on one page with a visually-appealing size"),
   Checked_or_changed = c("Further refined table measurements (e.g. size) once Claude added code for the sake of alignment/clarity. Took
                          suggestions for text conciseness and adjusted wording as deemed fit to suit personal vision.",
+                         "Checked if the visualization was still properly explained and conceptually accurate in accordance to the rubric",
                          "Checked if the proportions of the adjustments still fit within rubric's page requirements 
                          and our own explanations properly explained the visualization")
 )
