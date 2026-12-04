@@ -118,7 +118,7 @@ abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
 
 plot.ts(gas.ts[, "ln_rgas"], 
         xlab = "Year", 
-        ylab = "Log of $/Gal (August 2026 $)",
+        ylab = "Log $/Gal (Aug 2026 $)",
         main = "Log real gas price")
 abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
 
@@ -480,11 +480,14 @@ ai_declaration <- data.frame(
            "Claude"),
   Used_for = c("Table 1; assisted in formatting the table visually to remove text overlap and create proper page alignment. Also was 
                asked to help make text more concise to fit better and be more clear.",
-               "Figure 1; assisted in making the visualization not be cut out when knit and more visually appealing.",
+               "Figure 1; helped make the dotted red lines to indicate the pandemic period visually. Further, 
+               assisted in making the visualization not be cut out when knit and more visually appealing.",
                "Track E, Figure 2; assisted in making the visualizations fit all on one page with a visually-appealing size"),
   Checked_or_changed = c("Further refined table measurements (e.g. size) once Claude added code for the sake of alignment/clarity. Took
                          suggestions for text conciseness and adjusted wording as deemed fit to suit personal vision.",
-                         "Checked if the visualization was still properly explained and conceptually accurate in accordance to the rubric",
+                         "Ensured the pandemic period was one of significance that necessitated having an indicator variable 
+                         and figure dedicated to it. Checked if the visualization was still 
+                         properly explained and conceptually accurate in accordance to the rubric",
                          "Checked if the proportions of the adjustments still fit within rubric's page requirements 
                          and our own explanations properly explained the visualization")
 )
