@@ -76,7 +76,7 @@ changes <- data.frame(
              "Added a pandemic indicator variable (covid). Equal to 1 for March-December of 2020 and 0 otherwise. In the differenced 
              model, enters as +1 in March 2020 and -1 in January 2021",
              "Our claim is now classified as an association versus a causality. However, reverse causality
-             is now named as a limitation",
+             is now named as a potential limitation",
              "The coefficient on log real gas price is reported as an elasticity and compared with the -0.03 to -0.22 range from our sources"),
   Why = c("[RESPONSE TO TA COMMENT]: Adjusted data removes the cycles within yearly driving patterns better than only 
           differencing could achieve.",
@@ -99,14 +99,14 @@ kable(changes, format = "latex", booktabs = TRUE, linesep = "\\addlinespace",
 # 2. Questions, hypothesis and track
 *Question and Hypothesis:* Does a rise in the real price of gasoline reduce how much Americans drive? We expect a *negative* coefficient on the real gas price, signifying higher prices are *associated* with fewer miles driven per person. Higher gas prices raise the cost of driving, so Americans have the incentive to drive fewer miles or resort to alternative means of transporation.
 
-*Claim:* Our claim is one of association, not causality. Since gas prices also respond to U.S. driving demand, reverse causality exists. Furthermore, we cannot rule out the possibility of omitted variables. Thus, the effect of the real price of gasoline cannot be definitively isolated into a causal effect, yet we can still identify associative changes.
+*Claim:* Our claim is one of association, not causality. Since gas prices also respond to U.S. driving demand, reverse causality may exist. Furthermore, we cannot rule out the possibility of omitted variables. Thus, the effect of the real price of gasoline cannot be definitively isolated into a causal effect, yet we can still identify associative changes.
 
 *Track E (Time Series):* Our question/hypothesis reflect upon how American miles driven per person responds dynamically to changes in the real price of gasoline over time. We specifically track data from January 2000 to August 2026, a significant time interval that allows us to track changes over time. Since we are tracking only at the national level (one unit), our research does not classify as panel data.\
 
 # 3. Data
 $N=1$ (the entire United States), $T=320$ months (January 2000 to August 2026). 319 months are usable because CPI, unemployment, income and population are missing in the source for October 2025. Accessed: November 30, 2026.
 
-*Cleaning and Transformations:* We divide miles by population aged 16+ (driving age) and deflate gas prices by CPI-U, removing population growth and inflation. We log miles, price and income so the gas coefficient is an elasticity. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs driving's one-off collapse, which occurred as real prices fell (Figure 1). We leave October 2025 as missing instead of filling in the data, since doing so would feed false values into our regression.
+*Cleaning and Transformations:* We divide miles by population aged 16+ and deflate gas prices by CPI-U, removing population growth and inflation. We log miles and price so the gas coefficient is an elasticity, and income to keep percentage units. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs the 2020 driving one-off collapse, which occurred as prices fell (Figure 1). We leave October 2025 as missing instead of inputting false values.
 ```{r fig-covid, fig.width = 6.5, fig.height = 3.4, out.width = "100%", fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in early 2020 even as real gas prices fell, a one-off shock that price does not explain, necessitating a pandemic indicator"}
 par(mfrow = c(2, 1), mar = c(3, 4, 2, 1), mgp = c(2, 1, 0), cex.main = 1, cex.lab = 0.85, cex.axis = 0.8)
 
@@ -380,7 +380,7 @@ for (i in seq_along(d_vars)) {
 }
 ```
 
-**Lag selection.** We estimate autoregressive distributed lag (ARDL) models of the change in log miles on its own lags $1,\dots,p$, the current and lagged change in log real gas price $0,\dots,q$, and the changes in the controls and the pandemic indicator. Table \ref{tab:lagselect} reports BIC for `r length(p_grid) * length(q_grid)` combinations, each panel on one common sample. On the full training sample (Panel A), BIC keeps falling until $p = `r full_best$p`$: the long lags trace the 2020 collapse and recovery rather than normal driving behavior. On the pre-pandemic sample (Panel B), BIC selects $p = `r best_p`$, $q = `r best_q`$`r if (aic_best$p == best_p && aic_best$q == best_q) ", and AIC agrees" else ""`. Lagged gas-price changes never lower BIC, so the price response appears within the month.
+**Lag selection.** We estimate autoregressive distributed lag (ARDL) models of the change in log miles on its own lags $1,\dots,p$, the current and lagged change in log real gas price $0,\dots,q$, and the changes in the controls and the pandemic indicator. Table \ref{tab:lagselect} reports BIC for `r length(p_grid) * length(q_grid)` combinations, each panel on one common sample. On the full training sample (Panel A), BIC keeps falling until $p = `r full_best$p`$: the long lags trace the 2020 collapse and recovery rather than normal driving behavior. On the pre-pandemic sample (Panel B), BIC selects $p = `r best_p`$, $q = `r best_q`$`r if (aic_best$p == best_p && aic_best$q == best_q) ", and AIC agrees" else ""`. In Panel B, adding lagged gas-price changes never lowers BIC.
 
 **Decision.** We use $p = `r best_p`$, $q = `r best_q`$, selected on 2001–2019, and estimate it on the full training sample. Selecting on the pandemic years would let one extraordinary episode set the model's structure, which is the risk our TA flagged. The short lag structure also keeps more months available for the E5 forecast test.
 
@@ -463,14 +463,14 @@ In our preferred ARDL(2,0) model, a 10% increase in the real price of gasoline i
 
 Our same-month elasticity of $-0.0074$ is smaller in absolute value than Gillingham's (2014) medium-run estimate of $-0.22$ for miles driven. Our model measures the immediate response in national monthly data, while Gillingham follows individual vehicles in California over a longer period. Drivers may have more time to adjust their trips when higher prices persist, and a national average can mask differences across households and regions. 
 
-A limitation is reverse causality because changes in driving demand can also affect gasoline prices. A follow-up study could use state-level data and compare driving before and after a gasoline tax change with driving in similar states without a tax change. Checking for parallel pre-policy trends and concurrent policy changes would help assess whether that design can isolate the effect of higher gasoline prices.
+A potential limitation is reverse causality because changes in driving demand may also affect gasoline prices. A follow-up study could use state-level data and compare driving before and after a gasoline tax change with driving in similar states without a tax change. Checking for parallel pre-policy trends and concurrent policy changes would help assess whether that design can isolate the effect of higher gasoline prices.
 
 # 9. Executive Summary
-We asked whether higher real gasoline prices are associated with less driving (depicted by vehicle miles traveled per person 16+). We used monthly national data spanning from January 2000 to August 2026, available from the Federal Reserve Bank of St. Louis (FRED). Our data had 319 usable months of data, since October 2025 was missing from several datasets. Our preferred model uses February 2001 to December 2023 (Table 6).
+We asked whether higher real gasoline prices are associated with less driving (measured bt vehicle miles traveled per person 16+). We used monthly national data spanning from January 2000 to August 2026, available from the Federal Reserve Bank of St. Louis (FRED). Our data had 319 usable months of data, since October 2025 was missing from several datasets. Our preferred model uses February 2001 to December 2023 (Table 6).
 
-We find a small negative association. In our preferred model, a 10% rise in real gas price is associated with approximately 0.07% fewer miles driven per person in the same month (Table 6). We cannot definitively rule out no effect due to potential imprecision of the estimate. Using only pre-2020 data, avoiding the implications of the COVID-19 pandemic, this association grows to about 0.2% and is statistically significant (Table 6). Therefore, results depend on the specific era of study.
+We find a small negative association. In our preferred model, a 10% rise in real gas price is associated with approximately 0.07% fewer miles driven per person in the same month (Table 6). This result is statistically insignificant so we cannot rule out no effect. Using only pre-2020 data, this association grows to about 0.2% and is statistically significant (Table 6). Therefore, results depend on the period studied.
 
-We recommend a follow-up study that compares data on the state level, which may provide more precise isolation of effects that can be studied. Due to our understanding that price and driving influence one another (reverse causality), a caveat to our research is that we report findings as an association and not definitive proof whether price changes *cause* changes in driving. 
+We recommend a follow-up study that compares data on the state level, which may provide more precise isolation of effects that can be studied. Due to our understanding that price and driving may influence one another (reverse causality), a caveat to our research is that we report findings as an association and not definitive proof whether price changes *cause* changes in driving. 
 
 # 10. AI Declaration
 ```{r AI-declaration-table}
@@ -481,7 +481,7 @@ ai_declaration <- data.frame(
   Used_for = c("Table 1; assisted in formatting the table visually to remove text overlap and create proper page alignment. Also was 
                asked to help make text more concise to fit better and be more clear.",
                "Figure 1; assisted in making the visualization not be cut out when knit and more visually appealing.",
-               "Track E, Figure 3; assisted in making the visualizations fit all on one page with a visually-appealing size"),
+               "Track E, Figure 2; assisted in making the visualizations fit all on one page with a visually-appealing size"),
   Checked_or_changed = c("Further refined table measurements (e.g. size) once Claude added code for the sake of alignment/clarity. Took
                          suggestions for text conciseness and adjusted wording as deemed fit to suit personal vision.",
                          "Checked if the visualization was still properly explained and conceptually accurate in accordance to the rubric",
