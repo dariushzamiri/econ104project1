@@ -73,15 +73,17 @@ gas.ts <- ts(as.matrix(gas[, -1]), start = c(2000, 1), end = c(2026, 8), frequen
 changes <- data.frame(
   Change = c("VMT now comes from the seasonally adjusted series TRFVOLUSM227SFWA instead of the unadjusted TRFVOLUSM227NFWA; subsequent 
              sample range change to January 2000 - August 2026",
-             "Added a pandemic indicator variable (covid). Equal to 1 for March-December of 2020 and 0 otherwise.",
+             "Added a pandemic indicator variable (covid). Equal to 1 for March-December of 2020 and 0 otherwise. In the differenced 
+             model, enters as +1 in March 2020 and -1 in January 2021",
              "Our claim is now classified as an association versus a causality. However, reverse causality
              is now named as a limitation",
              "The coefficient on log real gas price is reported as an elasticity and compared with the -0.03 to -0.22 range from our sources"),
-  Why = c("[RESPONSE TO TA COMMENT]: Adjusted data removes the cycles within yearly driving patterns better than differencing could achieve.",
+  Why = c("[RESPONSE TO TA COMMENT]: Adjusted data removes the cycles within yearly driving patterns better than only 
+          differencing could achieve.",
           "[RESPONSE TO TA COMMENT]: A large one-off drop in 2020 would dominate the differenced data estimate; the indicator absorbs it.",
           "[RESPONSE TO TA COMMENT]: Gas prices also respond to U.S. driving demand, so isolating a causal price effect 
           would require a level of statistical certainty we cannot provide.",
-          "[RESPONSE TO TA COMMENT]: Refers to pre-existing research from a credible source as means of supplementing the 
+          "[RESPONSE TO TA COMMENT]: Uniform with  pre-existing research from Submission 1 as means of supplementing the 
           significance of our findings in the context of the greater research space.")
 )
 
@@ -104,8 +106,8 @@ kable(changes, format = "latex", booktabs = TRUE, linesep = "\\addlinespace",
 # 3. Data
 $N=1$ (the entire United States), $T=320$ months (January 2000 to August 2026). 319 months are usable because CPI, unemployment, income and population are missing in the source for October 2025. Accessed: November 30, 2026.
 
-*Cleaning and Transformations:* We divide miles by population aged 16+ and deflate gas prices by CPI-U, removing population growth and inflation while focusing on the age range of driving Americans. We log miles, price and income so the gas coefficient is an elasticity just as in previous research. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs driving's one-off collapse, which occurred as real prices fell (Figures 1 & 2). Lastly, we leave October 2025 as missing instead of filling in the data, since doing so would feed false values into our regression.
-```{r fig-covid1, fig.width = 6.5, fig.height = 3, fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in spring 2020, a one-off shock that necessitates a pandemic indicator"}
+*Cleaning and Transformations:* We divide miles by population aged 16+ (driving age) and deflate gas prices by CPI-U, removing population growth and inflation. We log miles, price and income so the gas coefficient is an elasticity. Seasonally adjusted miles remove the yearly driving cycle. A pandemic indicator (March-December 2020) absorbs driving's one-off collapse, which occurred as real prices fell (Figure 1). We leave October 2025 as missing instead of filling in the data, since doing so would feed false values into our regression.
+```{r fig-covid1, fig.width = 6.5, fig.height = 3, fig.align = "center", fig.pos = "H", fig.cap = "Real gas prices fell as driving collapsed in spring 2020, so price alone cannot explain the drop"}
 
 plot.ts(gas.ts[, "ln_rgas"], 
         xlab = "Year", 
@@ -113,7 +115,7 @@ plot.ts(gas.ts[, "ln_rgas"],
         main = "Figure 1: Log real gas price")
 abline(v = c(2020 + 2/12, 2021), lty = 2, col = "red")
 ```
-```{r fig-covid2, fig.width = 6.5, fig.height = 3, fig.align = "center", fig.pos = "H", fig.cap = "Real gas prices fell as driving collapsed in spring 2020, so price alone cannot explain the drop"}
+```{r fig-covid2, fig.width = 6.5, fig.height = 3, fig.align = "center", fig.pos = "H", fig.cap = "Driving per person drastically collapsed in spring 2020, a one-off shock that necessitates a pandemic indicator"}
 
 plot.ts(gas.ts[, "ln_vmt"], 
         xlab = "Year", 
@@ -365,8 +367,8 @@ f3 <- function(x) sprintf("%.3f", x)
 
 **Decision.** We first-difference every series. The gas price and controls behave like unit-root processes, and the levels regression showed spurious-regression symptoms (Table \ref{tab:diagnostics}). Differencing miles too keeps the equation balanced and makes each gas-price coefficient a short-run elasticity comparable with our sources. Differencing turns the March–December 2020 indicator into a +1 (March 2020) and $-1$ (January 2021) pulse, so the model includes its change.
 
-```{r e1-figure, fig.width = 7.5, fig.height = 10, fig.align = "center", fig.pos = "H", fig.cap = "After first-differencing, every series fluctuates around zero and its correlogram dies out within a few lags, and the change in log miles shows no seasonal spike at lag 12 or 24 (ADF p-values for levels and changes in each correlogram title)."}
-par(mfrow = c(5, 2), mar = c(3.5, 4, 2.2, 1), mgp = c(2, 0.6, 0), cex.main = 0.85)
+```{r e1-figure, fig.width = 7.5, fig.height = 6.5, out.width = "100%", fig.align = "center", fig.pos = "H", fig.cap = "After first-differencing, every series fluctuates around zero and its correlogram dies out within a few lags, and the change in log miles shows no seasonal spike at lag 12 or 24 (ADF p-values for levels and changes in each correlogram title)."}
+par(mfrow = c(5, 2), mar = c(3.5, 4, 2.2, 1), mgp = c(2, 0.6, 0), cex.main = 0.8, cex.lab = 0.85, cex.axis = 0.8)
 for (i in seq_along(d_vars)) {
   plot(d.ts[, d_vars[i]], xlab = "Year", ylab = "Monthly change", main = d_titles[i])
   abline(h = 0, col = "grey50")
@@ -404,7 +406,7 @@ kable(lag_tab, format = "latex", booktabs = TRUE, escape = FALSE, row.names = FA
 
 **Serial correlation.** The Breusch-Godfrey test (null: no serial correlation through lag 12) rejects for the chosen model (LM = `r sprintf("%.1f", bg_ardl$statistic)`, p = `r f3(bg_ardl$p.value)`; Table \ref{tab:ardl}).
 
-**Decision.** We keep the BIC-selected lags and use Newey-West HAC standard errors with 12 lags, as in Section 5. On the pre-pandemic sample, BIC rejects longer lag structures (Table \ref{tab:lagselect}). The remaining correlation comes from the pandemic: on the pre-2020 sample the same test does not reject (p = `r f3(bg_pre$p.value)`; Table \ref{tab:ardl}). HAC corrects inference without fitting extra lags to one episode.
+**Decision.** We keep the BIC-selected lags and use Newey-West HAC standard errors with 12 lags, as in Section 5. On the pre-pandemic sample, BIC rejects longer lag structures (Table \ref{tab:lagselect}). The remaining correlation comes from the pandemic: on the pre-2020 sample the same test does not reject (p = `r f3(bg_pre$p.value)`; Table \ref{tab:ardl}). HAC corrects the standard errors without fitting extra lags. It does not remove any bias that serial correlation could cause, a notable limitation.
 
 ```{r e3-e5-table}
 stars <- function(p) ifelse(p < 0.01, "***", ifelse(p < 0.05, "**", ifelse(p < 0.1, "*", "")))
@@ -462,26 +464,35 @@ Our same-month elasticity of $-0.0074$ is smaller in absolute value than Gilling
 
 A limitation is reverse causality because changes in driving demand can also affect gasoline prices. A follow-up study could use state-level data and compare driving before and after a gasoline tax change with driving in similar states without a tax change. Checking for parallel pre-policy trends and concurrent policy changes would help assess whether that design can isolate the effect of higher gasoline prices.
 
-[Remove Comments/Submission 1 Data as Deemed Fit/When Necessary]
+# 9. Executive Summary
+We asked whether higher real gasoline prices are associated with less driving (depicted by vehicle miles traveled per person 16+). We used monthly national data spanning from January 2000 to August 2026, available from the Federal Reserve Bank of St. Louis (FRED). Our data had 319 usable months of data, since October 2025 was missing from several datasets. Our preferred model uses February 2001 to December 2023 (Table 6).
 
-FOR TRACK E YOU CAN REUSE THE OLD CODE I DID ON SUBMISSION 1 FOR THE CORRELOGRAMS. JUST MAKE SURE ITS UPDATED/REFINED.
+We find a small negative association. In our preferred model, a 10% rise in real gas price is associated with approximately 0.07% fewer miles driven per person in the same month (Table 6). We cannot definitively rule out no effect due to potential imprecision of the estimate. Using only pre-2020 data, avoiding the implications of the COVID-19 pandemic, this association grows to about 0.2% and is statistically significant (Table 6). Therefore, results depend on the specific era of study.
 
+We recommend a follow-up study that compares data on the state level, which may provide more precise isolation of effects that can be studied. Due to our understanding that price and driving influence one another (reverse causality), a caveat to our research is that we report findings as an association and not definitive proof whether price changes *cause* changes in driving. 
 
-```{r ts-figure, fig.width = 7.5, fig.height = 6.5, fig.align = "center", fig.cap = "Most model variables display non-stationarity through trends while log vehicle miles driven shows seasonality and a drastic 2020 drop, so we expect to difference the data to adjust for seasonality and the pandemic"}
+# 10. AI Declaration
+```{r AI-declaration-table}
+ai_declaration <- data.frame(
+  Tool = c("Claude",
+           "Claude"),
+  Used_for = c("Table 1; assisted in formatting the table visually to remove text overlap and create proper page alignment. Also was 
+               asked to help make text more concise to fit better and be more clear.",
+               "Track E, Figure 3; assisted in making the visualizations fit all on one page with a visually-appealing size"),
+  Checked_or_changed = c("Further refined table measurements (e.g. size) once Claude added code for the sake of alignment/clarity. Took
+                         suggestions for text conciseness and adjusted wording as deemed fit to suit personal vision.",
+                         "Checked if the proportions of the adjustments still fit within rubric's page requirements 
+                         and our own explanations properly explained the visualization")
+)
 
-## Stationarity Check, Revealing Trends and/or Seasonality that Call for Future Differencing in our Model
-## Time Series Data for ALL Regressed Variables [Even Control]
-
-vars <- c("ln_vmt", "ln_rgas", "unrate", "ln_rdpi", "umcsent")
-
-stationarity_check <- gas.ts[, vars]
-colnames(stationarity_check) <- c("ln_vmt (log miles)", "ln_rgas (log $/gal)", "unrate (%)", "ln_rdpi (log$)", "umcsent (index)")
-
-plot.ts(stationarity_check,
-        main = "Figure 1: Checking Stationary Within All Model Regressors",
-        xlab = "Year",
-        mar.multi = c(1, 8, 1, 2)) ##Adding Small Space Between Each Time Series Visualization
-
+kable(ai_declaration, format = "latex", booktabs = TRUE, linesep = "\\addlinespace",
+      align = c(">{\\raggedright\\arraybackslash}p{0.7in}", 
+                ">{\\raggedright\\arraybackslash}p{2.6in}",
+                ">{\\raggedright\\arraybackslash}p{2.6in}"),
+      col.names = c("Tool", "Used for (section and task)", "What we checked or changed ourselves"),
+      caption = "AI Declaration") %>%
+  kable_styling(latex_options = "HOLD_position")
+  
 ```
 
 \newpage
