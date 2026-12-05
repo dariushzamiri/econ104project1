@@ -482,7 +482,7 @@ ai_declaration <- data.frame(
                asked to help make text more concise to fit better and be more clear.",
                "Figure 1; helped make the dotted red lines to indicate the pandemic period visually. Further, 
                assisted in making the visualization not be cut out when knit and more visually appealing.",
-               "Track E, Figure 2; assisted in making the visualizations fit all on one page with a visually-appealing size"),
+               "Track E, Figure 2; assisted in making the visualizations fit all on one page with a visually-appealing size, and verify coding syntax to build individual graphs when debugging"),
   Checked_or_changed = c("Further refined table measurements (e.g. size) once Claude added code for the sake of alignment/clarity. Took
                          suggestions for text conciseness and adjusted wording as deemed fit to suit personal vision.",
                          "Ensured the pandemic period was one of significance that necessitated having an indicator variable 
